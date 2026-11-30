@@ -163,6 +163,9 @@ jobs:
             '0x827E8A98', '0x827E7B68', '0x827E82E0', '0x827E52B8',
             '0x827E8C18', '0x827E6308', '0x827E81B0'
           )
+          if ("${{ inputs.name }}" -eq "skate2_android") {
+            $extra += '0x827E4FF0'
+          }
           $added = 0
           foreach ($a in $extra) {
             if (-not (Select-String -Path $f -SimpleMatch "`"$a`"" -Quiet)) {
