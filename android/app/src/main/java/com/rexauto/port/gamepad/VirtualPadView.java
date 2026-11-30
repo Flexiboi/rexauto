@@ -1023,7 +1023,7 @@ public class VirtualPadView extends View {
             case PadGeometry.ID_X:
             case PadGeometry.ID_Y:
                 drawCenteredText(canvas, PadTheme.labelOf(c.id), c.cx, c.cy,
-                        r * 1.02f, PadTheme.withOpacity(accent, op));
+                        r * 1.02f, PadTheme.withOpacity(PadTheme.TEXT, op));
                 break;
             case PadGeometry.ID_BACK:
                 drawChevrons(canvas, c.cx, c.cy, r, false, accent, op);
