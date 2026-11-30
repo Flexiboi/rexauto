@@ -34,6 +34,7 @@
     <string name="gfx_vsync">V-Sync (smoother, caps FPS)</string>
     <string name="gfx_letterbox">Keep aspect ratio (letterbox)</string>
     <string name="gfx_tolerant">Tolerant mode (skip missing functions instead of crashing)</string>
+    <string name="gfx_show_fps">Show FPS counter</string>
     <string name="gfx_extra">Advanced: extra runtime options (key=value per line)</string>
 
     <!-- Virtual gamepad (from hells-gate-recomp-android) -->
