@@ -17,23 +17,23 @@ import android.graphics.Typeface;
  */
 final class PadTheme {
 
-    // --- Palette -------------------------------------------------------------
-    static final int GLASS_FILL = 0xD9121620;        // dark glass body
-    static final int GLASS_FILL_PRESSED = 0xF01C2432;
-    static final int STROKE = 0x59FFFFFF;            // idle hairline
-    static final int STROKE_PRESSED = 0xD9FFFFFF;    // pressed ring
-    static final int SHADOW = 0x40000000;            // drop shadow
-    static final int TEXT = 0xF2FFFFFF;              // labels
-    static final int CAP_FILL = 0x26FFFFFF;          // stick cap sheen
-    static final int CAP_EDGE = 0x8CFFFFFF;          // stick cap ring
-    static final int GLOW = 0x4DFFFFFF;              // pressed glow fill
+    // Skate 2-inspired charcoal, off-white, and orange palette.
+    static final int GLASS_FILL = 0xE6121418;
+    static final int GLASS_FILL_PRESSED = 0xF526292E;
+    static final int STROKE = 0x66D9D9D9;
+    static final int STROKE_PRESSED = 0xF2FFFFFF;
+    static final int SHADOW = 0x59000000;
+    static final int TEXT = 0xFFFFFFFF;
+    static final int CAP_FILL = 0x33FFFFFF;
+    static final int CAP_EDGE = 0xB3FFFFFF;
+    static final int GLOW = 0x55F28C28;
 
-    // Classic Xbox face-button accents.
-    static final int ACCENT_A = 0xFF7ED957;          // green
-    static final int ACCENT_B = 0xFFFF5A5F;          // red
-    static final int ACCENT_X = 0xFF4FC3F7;          // blue
-    static final int ACCENT_Y = 0xFFFFD54F;          // yellow
-    static final int ACCENT_NEUTRAL = 0xFFB8C4D6;    // dpad/menu/shoulders
+    // Orange accents keep controls visually clear against the dark fill.
+    static final int ACCENT_A = 0xFFFF8A24;
+    static final int ACCENT_B = 0xFFFF8A24;
+    static final int ACCENT_X = 0xFFFF8A24;
+    static final int ACCENT_Y = 0xFFFF8A24;
+    static final int ACCENT_NEUTRAL = 0xFFE6E6E6;
 
     // --- Paints (reused for every frame) -------------------------------------
     final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
