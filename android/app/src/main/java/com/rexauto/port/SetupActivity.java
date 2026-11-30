@@ -561,7 +561,7 @@ public class SetupActivity extends Activity {
         }, "import-driver").start();
     }
 
-    private void showGraphicsDialog() {
+     private void showGraphicsDialog() {
         GraphicsSettings gs = new GraphicsSettings(this);
         float dp = getResources().getDisplayMetrics().density;
         int pad = (int) (16 * dp);
@@ -573,17 +573,29 @@ public class SetupActivity extends Activity {
         Spinner preset = new Spinner(this);
         String[] presets = {"performance", "balanced", "accuracy"};
         preset.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
-                new String[]{getString(R.string.preset_performance), getString(R.string.preset_balanced), getString(R.string.preset_accuracy)}));
-        for (int i = 0; i < presets.length; i++) if (presets[i].equals(gs.preset())) preset.setSelection(i);
+                new String[]{getString(R.string.preset_performance),
+                        getString(R.string.preset_balanced),
+                        getString(R.string.preset_accuracy)}));
+        for (int i = 0; i < presets.length; i++) {
+            if (presets[i].equals(gs.preset())) preset.setSelection(i);
+        }
         box.addView(preset);
 
         label(box, R.string.gfx_fps_cap);
         Spinner fps = new Spinner(this);
         int[] caps = {0, 30, 60};
         fps.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
-                new String[]{getString(R.string.fps_off), "30 FPS (cooler, steadier)", "60 FPS"}));
-        for (int i = 0; i < caps.length; i++) if (caps[i] == gs.fpsCap()) fps.setSelection(i);
+                new String[]{getString(R.string.fps_off),
+                        "30 FPS (cooler, steadier)", "60 FPS"}));
+        for (int i = 0; i < caps.length; i++) {
+            if (caps[i] == gs.fpsCap()) fps.setSelection(i);
+        }
         box.addView(fps);
+
+        CheckBox showFps = new CheckBox(this);
+        showFps.setText(R.string.gfx_show_fps);
+        showFps.setChecked(gs.showFps());
+        box.addView(showFps);
 
         label(box, R.string.gfx_scale);
         Spinner scale = new Spinner(this);
@@ -597,23 +609,32 @@ public class SetupActivity extends Activity {
         String[] effects = {"bilinear", "cas", "fsr"};
         effect.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
                 new String[]{"Bilinear (cheapest)", "AMD CAS (sharpen)", "AMD FSR (upscale)"}));
-        for (int i = 0; i < effects.length; i++) if (effects[i].equals(gs.presentEffect())) effect.setSelection(i);
+        for (int i = 0; i < effects.length; i++) {
+            if (effects[i].equals(gs.presentEffect())) effect.setSelection(i);
+        }
         box.addView(effect);
 
         label(box, R.string.gfx_video_mode);
         Spinner mode = new Spinner(this);
         int[][] modes = {{1280, 720}, {1920, 1080}, {1024, 576}, {960, 540}};
         mode.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
-                new String[]{"1280x720 (default)", "1920x1080 (heavy)", "1024x576 (lighter)", "960x540 (lightest)"}));
-        for (int i = 0; i < modes.length; i++) if (modes[i][0] == gs.videoWidth()) mode.setSelection(i);
+                new String[]{"1280x720 (default)", "1920x1080 (heavy)",
+                        "1024x576 (lighter)", "960x540 (lightest)"}));
+        for (int i = 0; i < modes.length; i++) {
+            if (modes[i][0] == gs.videoWidth()) mode.setSelection(i);
+        }
         box.addView(mode);
 
         label(box, R.string.gfx_orientation);
         Spinner orient = new Spinner(this);
         String[] orients = {"landscape", "portrait", "auto"};
         orient.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
-                new String[]{getString(R.string.orient_landscape), getString(R.string.orient_portrait), getString(R.string.orient_auto)}));
-        for (int i = 0; i < orients.length; i++) if (orients[i].equals(gs.orientation())) orient.setSelection(i);
+                new String[]{getString(R.string.orient_landscape),
+                        getString(R.string.orient_portrait),
+                        getString(R.string.orient_auto)}));
+        for (int i = 0; i < orients.length; i++) {
+            if (orients[i].equals(gs.orientation())) orient.setSelection(i);
+        }
         box.addView(orient);
 
         CheckBox vsync = new CheckBox(this);
@@ -646,16 +667,21 @@ public class SetupActivity extends Activity {
                 .setPositiveButton(android.R.string.ok, (d, w) -> {
                     gs.setPreset(presets[preset.getSelectedItemPosition()]);
                     gs.setFpsCap(caps[fps.getSelectedItemPosition()]);
+                    gs.setShowFps(showFps.isChecked());
                     gs.setResolutionScale(scale.getSelectedItemPosition() + 1);
                     gs.setPresentEffect(effects[effect.getSelectedItemPosition()]);
-                    int[] m = modes[mode.getSelectedItemPosition()];
-                    gs.setVideoMode(m[0], m[1]);
+                    int[] selectedMode = modes[mode.getSelectedItemPosition()];
+                    gs.setVideoMode(selectedMode[0], selectedMode[1]);
                     gs.setOrientation(orients[orient.getSelectedItemPosition()]);
                     gs.setVsync(vsync.isChecked());
                     gs.setLetterbox(letterbox.isChecked());
                     gs.setTolerant(tolerant.isChecked());
                     gs.setExtra(extra.getText().toString());
-                    try { gs.write(this); } catch (Exception e) { Toast.makeText(this, e.toString(), Toast.LENGTH_LONG).show(); }
+                    try {
+                        gs.write(this);
+                    } catch (Exception e) {
+                        Toast.makeText(this, e.toString(), Toast.LENGTH_LONG).show();
+                    }
                 })
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
