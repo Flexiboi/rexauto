@@ -80,6 +80,7 @@ jobs:
       REXAUTO_PORTABLE: "1"
       PYTHONUTF8: "1"
       PYTHONIOENCODING: "utf-8"
+      REXAUTO_SDK_PIN: "0"
     steps:
       - name: Validate inputs
         shell: pwsh
@@ -111,28 +112,33 @@ jobs:
           "CLANG=$env:ProgramFiles\LLVM\bin\clang.exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "CLANGXX=$env:ProgramFiles\LLVM\bin\clang++.exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
-      - name: Resolve pinned SDK URL
-        id: sdk
-        shell: pwsh
-        run: |
-          $url = (python tools/ci_sdk.py url)
-          "url=$url" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-
       - uses: actions/cache@v4
         id: sdk-cache
         with:
           path: rexglue
-          key: rexglue-sdk-${{ hashFiles('rexauto.py') }}-${{ steps.sdk.outputs.url }}
+          key: rexglue-skate3-usbcam-${{ hashFiles('patches/sdk-fork-usbcam.patch') }}
 
-      - name: Install ReXGlue SDK
+      - name: Build patched ReXGlue SDK (USB camera exports)
         if: steps.sdk-cache.outputs.cache-hit != 'true'
         shell: pwsh
-        env:
-          REXGLUE_BUNDLE_URL: ${{ steps.sdk.outputs.url }}
-        run: python tools/ci_sdk.py install
+        run: |
+          git clone --depth 1 --branch rexauto-v1.3 https://github.com/xdzleo/rexglue-skate3.git rexglue-src
+          git -C rexglue-src submodule update --init --depth 1
+          git -C rexglue-src apply "$env:GITHUB_WORKSPACE/patches/sdk-fork-usbcam.patch"
+          Push-Location rexglue-src
+          cmd /c "call `"$env:VCVARS`" && cmake --preset win-amd64"
+          if ($LASTEXITCODE -ne 0) { Pop-Location; exit $LASTEXITCODE }
+          cmd /c "call `"$env:VCVARS`" && cmake --build --preset win-amd64-release --target install --parallel 4"
+          if ($LASTEXITCODE -ne 0) { Pop-Location; exit $LASTEXITCODE }
+          Pop-Location
+          New-Item -ItemType Directory -Force rexglue/sdk, rexglue/tool | Out-Null
+          Copy-Item -Recurse rexglue-src/out/install/win-amd64/* rexglue/sdk/
+          Copy-Item rexglue/sdk/bin/* rexglue/tool/ -Force
 
-      - name: Verify SDK pin
+      - name: Verify SDK
         shell: pwsh
+        env:
+          REXAUTO_SDK_PIN: "0"
         run: python tools/ci_sdk.py verify
 
       - name: Download game input
