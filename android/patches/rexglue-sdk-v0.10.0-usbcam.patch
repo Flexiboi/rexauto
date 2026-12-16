@@ -2,7 +2,7 @@ diff --git a/src/kernel/CMakeLists.txt b/src/kernel/CMakeLists.txt
 index 0000000..0000000 100644
 --- a/src/kernel/CMakeLists.txt
 +++ b/src/kernel/CMakeLists.txt
-@@ -30,7 +30,7 @@ set(REXKERNEL_SOURCES
+@@ -30,6 +30,6 @@ set(REXKERNEL_SOURCES
      xboxkrnl/xboxkrnl_strings.cpp
      xboxkrnl/xboxkrnl_threading.cpp
 -    # xboxkrnl/xboxkrnl_usbcam.cpp  # TODO: lol eventually.
