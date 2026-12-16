@@ -245,8 +245,14 @@ def install_rexglue(emit):
         # success merely because the executable and include directory exist.
         _r.verify_sdk_floor(e)
         bad = _r.sdk_pin_mismatch(e) if pin_enforced() else None
-    except Exception:
-        bad = None
+    except SystemExit as ex:
+        emit({"type": "setup", "level": "err",
+              "text": "incompatible ReXGlue SDK: %s" % ex})
+        return False
+    except Exception as ex:
+        emit({"type": "setup", "level": "err",
+              "text": "could not verify ReXGlue SDK: %s" % ex})
+        return False
     if bad:
         emit({"type": "setup", "level": "err",
               "text": "installed, but %s is not the build this release was tested with "
