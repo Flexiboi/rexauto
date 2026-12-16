@@ -241,6 +241,9 @@ def install_rexglue(emit):
         return False
     try:
         import rexauto as _r
+        # Reject old or unreadable SDKs at installation time too; do not report
+        # success merely because the executable and include directory exist.
+        _r.verify_sdk_floor(e)
         bad = _r.sdk_pin_mismatch(e) if pin_enforced() else None
     except Exception:
         bad = None
