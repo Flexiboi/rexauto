@@ -15,17 +15,17 @@ import java.util.Map;
  * ReXGlue runtime cvar; the native side reads settings.txt and hands every
  * line over as --key=value before the runtime is constructed.
  */
-/** Show an on-screen FPS counter. */
-public boolean showFps() {
-    return prefs.getBoolean("show_fps", false);
-}
-
-public void setShowFps(boolean v) {
-    prefs.edit().putBoolean("show_fps", v).apply();
-}
-
 public final class GraphicsSettings {
     private final SharedPreferences prefs;
+
+    /** Show an on-screen FPS counter. */
+    public boolean showFps() {
+        return prefs.getBoolean("show_fps", false);
+    }
+
+    public void setShowFps(boolean v) {
+        prefs.edit().putBoolean("show_fps", v).apply();
+    }
 
     public GraphicsSettings(Context ctx) {
         prefs = ctx.getSharedPreferences("graphics", Context.MODE_PRIVATE);
