@@ -34,6 +34,14 @@ def cmd_verify():
     e = rexauto.detect_env()
     for k in ("rexglue", "sdk", "clang", "clangxx", "vcvars", "python", "jt_repo", "idat"):
         print("%-8s %s" % (k, e.get(k)))
+    missing = [k for k in ("rexglue", "sdk", "clang", "clangxx", "vcvars") if not e.get(k)]
+    if missing:
+        print("::error::missing tools: %s" % ", ".join(missing))
+        sys.exit(1)
+    # The byte pin is not a substitute for the ABI/version floor. In particular,
+    # an old 0.8.x SDK can otherwise pass tool-presence checks and generate a
+    # quietly invalid port. Fail before any game files are downloaded or changed.
+    rexauto.verify_sdk_floor(e)
     bad = rexauto.sdk_pin_mismatch(e)
     if bad:
         # Report, don't fail: the asset is pinned by tag, so a hash that differs
@@ -44,10 +52,6 @@ def cmd_verify():
         if gh:
             with open(gh, "a") as f:
                 f.write("REXAUTO_SDK_PIN=0\n")
-    missing = [k for k in ("rexglue", "sdk", "clang", "clangxx", "vcvars") if not e.get(k)]
-    if missing:
-        print("::error::missing tools: %s" % ", ".join(missing))
-        sys.exit(1)
     print("toolchain OK")
 
 
