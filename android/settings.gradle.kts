@@ -1,8 +1,9 @@
 pluginManagement {
     repositories {
+        // Google-hosted mirror of Maven Central avoids transient 429 responses
+        // from repo.maven.apache.org on hosted CI runners.
+        maven("https://maven-central.storage-download.googleapis.com/maven2/")
         // Region mirror for local builds only (enable with -PaliyunMirror=1).
-        // Never enabled on CI: the mirror answers 502 occasionally and Gradle
-        // aborts metadata resolution instead of falling through.
         if (providers.gradleProperty("aliyunMirror").isPresent) {
             maven("https://maven.aliyun.com/repository/google")
             maven("https://maven.aliyun.com/repository/public")
@@ -22,6 +23,9 @@ pluginManagement {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
+        // Keep this before Maven Central: Gradle stops on Central's HTTP 429
+        // rather than reliably trying the next repository for the same module.
+        maven("https://maven-central.storage-download.googleapis.com/maven2/")
         if (providers.gradleProperty("aliyunMirror").isPresent) {
             maven("https://maven.aliyun.com/repository/google")
             maven("https://maven.aliyun.com/repository/public")
