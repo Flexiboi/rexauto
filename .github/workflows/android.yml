@@ -80,7 +80,6 @@ jobs:
       REXAUTO_PORTABLE: "1"
       PYTHONUTF8: "1"
       PYTHONIOENCODING: "utf-8"
-      REXAUTO_SDK_PIN: "0"
     steps:
       - name: Validate inputs
         shell: pwsh
@@ -112,33 +111,31 @@ jobs:
           "CLANG=$env:ProgramFiles\LLVM\bin\clang.exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "CLANGXX=$env:ProgramFiles\LLVM\bin\clang++.exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
-      - uses: actions/cache@v4
-        id: sdk-cache
-        with:
-          path: rexglue
-          key: rexglue-skate3-usbcam-${{ hashFiles('patches/sdk-fork-usbcam.patch') }}
-
-      - name: Build patched ReXGlue SDK (USB camera exports)
-        if: steps.sdk-cache.outputs.cache-hit != 'true'
+      - name: Resolve pinned ReXGlue SDK
+        id: sdk
         shell: pwsh
         run: |
-          git clone --depth 1 --branch rexauto-v1.3 https://github.com/xdzleo/rexglue-skate3.git rexglue-src
-          git -C rexglue-src submodule update --init --depth 1
-          git -C rexglue-src apply "$env:GITHUB_WORKSPACE/patches/sdk-fork-usbcam.patch"
-          Push-Location rexglue-src
-          cmd /c "call `"$env:VCVARS`" && cmake --preset win-amd64"
-          if ($LASTEXITCODE -ne 0) { Pop-Location; exit $LASTEXITCODE }
-          cmd /c "call `"$env:VCVARS`" && cmake --build --preset win-amd64-release --target install --parallel 4"
-          if ($LASTEXITCODE -ne 0) { Pop-Location; exit $LASTEXITCODE }
-          Pop-Location
-          New-Item -ItemType Directory -Force rexglue/sdk, rexglue/tool | Out-Null
-          Copy-Item -Recurse rexglue-src/out/install/win-amd64/* rexglue/sdk/
-          Copy-Item rexglue/sdk/bin/* rexglue/tool/ -Force
+          $url = (python tools/ci_sdk.py url).Trim()
+          if (-not $url) { Write-Host "::error::could not resolve pinned ReXGlue SDK URL"; exit 1 }
+          Write-Host "SDK: $url"
+          "url=$url" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
-      - name: Verify SDK
+      - name: Cache pinned ReXGlue SDK v0.10.0
+        id: sdk-cache
+        uses: actions/cache@v4
+        with:
+          path: rexglue
+          key: rexglue-sdk-v0.10.0-${{ hashFiles('rexauto.py', 'gui/setup.py') }}-${{ steps.sdk.outputs.url }}
+
+      - name: Install pinned ReXGlue SDK
+        if: steps.sdk-cache.outputs.cache-hit != 'true'
         shell: pwsh
         env:
-          REXAUTO_SDK_PIN: "0"
+          REXGLUE_BUNDLE_URL: ${{ steps.sdk.outputs.url }}
+        run: python tools/ci_sdk.py install
+
+      - name: Verify SDK version and pin
+        shell: pwsh
         run: python tools/ci_sdk.py verify
 
       - name: Download game input
@@ -225,7 +222,9 @@ jobs:
           path: |
             ${{ runner.temp }}/port-src.zip
             ${{ runner.temp }}/cover.png
-          if-no-files-found: error
+          # Codegen can fail before the ZIP exists; logs are uploaded separately.
+          # Do not turn the original codegen error into a second artifact-path error.
+          if-no-files-found: ignore
           retention-days: 14
 
       - name: Upload logs
