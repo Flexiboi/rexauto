@@ -272,7 +272,8 @@ void InstallCrashReporter(const std::string& log_dir) {
 // <logs>/profile.txt: per-thread CPU%, per-core clock (throttling), and the
 // top sampled host functions resolved through dladdr (sub_XXXXXXXX = guest
 // function, librexruntime/librexgpu = runtime). Costs well under 1% CPU.
-// Disabled with settings.txt `env.REX_PROFILE=0`.
+// Opt in with settings.txt `env.REX_PROFILE=1`; disabled by default so the
+// sampling thread and SIGPROF interrupts do not steal time from the game.
 namespace prof {
 constexpr size_t kSlots = 1 << 16;  // power of two
 struct Slot { std::atomic<uintptr_t> pc; std::atomic<uint32_t> n; };
@@ -400,7 +401,8 @@ void Dump(const std::map<int, ThreadCpu>& prev, const std::map<int, ThreadCpu>& 
 }
 
 void Start(const std::string& log_dir) {
-  if (const char* e = std::getenv("REX_PROFILE"); e && e[0] == '0') return;
+  const char* profile = std::getenv("REX_PROFILE");
+  if (!profile || profile[0] != '1') return;
   g_path = log_dir + "/profile.txt";
   struct sigaction sa{};
   sa.sa_sigaction = OnSigprof;
