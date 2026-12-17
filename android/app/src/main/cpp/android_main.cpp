@@ -553,10 +553,9 @@ int RunAndroidApp() {
 
   std::vector<std::string> args;
   args.emplace_back(kAppIdentifier);
-  if (!game_root.empty()) {
-    args.emplace_back(fmt::format("--game_data_root={}", game_root));
-  } else {
-    ALOGE("no game_root.txt under %s - re-run setup", external_dir.c_str());
+  if (game_root.empty() || !std::filesystem::is_directory(game_root, ec)) {
+    ALOGE("game data root is missing or not a directory: '%s' (config: %s/%s)",
+          game_root.c_str(), external_dir.c_str(), kConfigFileName);
   }
   args.emplace_back(fmt::format("--user_data_root={}", external_dir + "/data"));
   args.emplace_back(fmt::format("--log_file={}/{}.log", log_dir, kAppIdentifier));
@@ -581,6 +580,14 @@ int RunAndroidApp() {
   for (auto& a : ReadSettingsArgs(external_dir + "/" + kSettingsFileName)) {
     ALOGI("setting: %s", a.c_str());
     args.emplace_back(std::move(a));
+  }
+
+  // This is an application startup argument, not a graphics setting. Append
+  // it after user settings so an advanced extra= entry cannot shadow or clear
+  // the required game root. Use the same authoritative path for Play and Debug.
+  if (!game_root.empty() && std::filesystem::is_directory(game_root, ec)) {
+    args.emplace_back(fmt::format("--game_data_root={}", game_root));
+    ALOGI("startup argument: --game_data_root=%s", game_root.c_str());
   }
 
   std::vector<char*> argv_ptrs;

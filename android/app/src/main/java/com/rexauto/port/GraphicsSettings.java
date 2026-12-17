@@ -144,7 +144,9 @@ public final class GraphicsSettings {
         // debug/tolerant launch in this same Android app process.
         m.put("env.REX_HEAL_DISCOVER", tolerant() ? "1" : "0");
         m.put("env.REX_ANDROID_DEBUG", debugLogging() ? "1" : "0");
-        m.put("env.REX_PROFILE", debugLogging() ? "1" : "0");
+        // Do not start the SIGPROF sampling thread from the debug button.
+        // On Android it can interfere with signal handling used by ART/ReXGlue.
+        m.put("env.REX_PROFILE", "0");
         for (String line : extra().split("\n")) {
             line = line.trim();
             int eq = line.indexOf('=');
