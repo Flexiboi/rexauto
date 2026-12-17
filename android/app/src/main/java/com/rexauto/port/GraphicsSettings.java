@@ -18,6 +18,10 @@ import java.util.Map;
 public final class GraphicsSettings {
     private final SharedPreferences prefs;
 
+    /** Enable verbose runtime, Vulkan and Android logcat capture for the next launch. */
+    public boolean debugLogging() { return prefs.getBoolean("debug_logging", false); }
+    public void setDebugLogging(boolean v) { prefs.edit().putBoolean("debug_logging", v).apply(); }
+
     /** Show an on-screen FPS counter. */
     public boolean showFps() {
         return prefs.getBoolean("show_fps", false);
@@ -136,14 +140,27 @@ public final class GraphicsSettings {
             m.put("anisotropic_override", "3");          // 4x
         }
         if (fpsCap() > 0) m.put("env.REX_FPS_CAP", Integer.toString(fpsCap()));
-        // "env.NAME=value" lines are exported as environment variables by the
-        // native side (the dispatcher reads REX_HEAL_DISCOVER via getenv).
-        if (tolerant()) m.put("env.REX_HEAL_DISCOVER", "1");
+        // Explicit 0 values clear process-wide settings left by a previous
+        // debug/tolerant launch in this same Android app process.
+        m.put("env.REX_HEAL_DISCOVER", tolerant() ? "1" : "0");
+        m.put("env.REX_ANDROID_DEBUG", debugLogging() ? "1" : "0");
+        m.put("env.REX_PROFILE", debugLogging() ? "1" : "0");
         for (String line : extra().split("\n")) {
             line = line.trim();
             int eq = line.indexOf('=');
             if (line.startsWith("#") || eq <= 0) continue;
             m.put(line.substring(0, eq).trim(), line.substring(eq + 1).trim());
+        }
+        if (debugLogging()) {
+            // Diagnostics and their category selector must be enabled together.
+            // Override warning-level logging from the phone performance preset.
+            m.put("diagnostics", "true");
+            m.put("diagnostics_categories", "logging");
+            m.put("log_level", "info");
+            m.put("log_flush_interval", "1");
+            m.put("log_high_frequency_kernel_calls", "true");
+            m.put("vulkan_log_debug_messages", "true");
+            m.put("gpu_debug_markers", "true");
         }
         return m;
     }

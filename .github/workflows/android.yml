@@ -262,6 +262,9 @@ jobs:
           test -f autoports/${{ inputs.name }}/port/src/main.cpp
           sed -n '1,8p' autoports/${{ inputs.name }}/port/generated/default/sources.cmake
 
+      - name: Add conditional FIFA vector diagnostics
+        run: python3 tools/android_debug_instrument.py autoports/${{ inputs.name }}/port/generated/default ${{ inputs.name }}
+
       - name: Host toolchain
         run: |
           sudo apt-get update

@@ -10,6 +10,7 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.DocumentsContract;
@@ -52,7 +53,9 @@ public class SetupActivity extends Activity {
 
     private TextView status;
     private ProgressBar progress;
-    private Button playBtn, pickBtn, pickDirBtn, gfxBtn, driverBtn, logsBtn, resetBtn;
+    private Button playBtn, debugPlayBtn, pickBtn, pickDirBtn, gfxBtn, driverBtn, logsBtn, resetBtn;
+    private java.lang.Process debugLogcat;
+    private boolean gameLaunched;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private volatile boolean busy;
 
@@ -114,7 +117,8 @@ public class SetupActivity extends Activity {
         progress.setMax(1000);
         root.addView(progress);
 
-        playBtn = button(root, R.string.play, v -> launchGame());
+        playBtn = button(root, R.string.play, v -> launchGame(false));
+        debugPlayBtn = button(root, R.string.play_debug, v -> launchGame(true));
         pickBtn = button(root, R.string.pick_iso, v -> pickFile());
         pickDirBtn = button(root, R.string.pick_folder, v -> pickFolder());
         gfxBtn = button(root, R.string.graphics, v -> showGraphicsDialog());
@@ -140,6 +144,52 @@ public class SetupActivity extends Activity {
 
     private File gameLog() { return new File(logsDir(), BuildConfig.PROJECT + ".log"); }
 
+    private File latestDebugLog() {
+        File[] files = logsDir().listFiles((dir, name) -> name.startsWith("debug-") && name.endsWith(".log"));
+        if (files == null || files.length == 0) return null;
+        java.util.Arrays.sort(files, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+        return files[0];
+    }
+
+    private String deviceInfo() {
+        return "Device: " + Build.MANUFACTURER + " " + Build.MODEL + "\n"
+                + "Device code: " + Build.DEVICE + " / " + Build.PRODUCT + "\n"
+                + "Android: " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")\n"
+                + "ABIs: " + java.util.Arrays.toString(Build.SUPPORTED_ABIS) + "\n"
+                + "Game: " + BuildConfig.GAME_TITLE + " (Title ID " + BuildConfig.TITLE_ID + ")\n"
+                + "Project: " + BuildConfig.PROJECT + " / app " + BuildConfig.VERSION_NAME + "\n";
+    }
+
+    private void startDebugLogcat() {
+        try {
+            File dir = logsDir();
+            if (!dir.exists() && !dir.mkdirs()) throw new java.io.IOException("Cannot create " + dir);
+            File debugLog = new File(dir, "debug-" + System.currentTimeMillis() + ".log");
+            try (FileWriter w = new FileWriter(debugLog, false)) {
+                w.write("rexauto Android debug capture\n" + deviceInfo() + "\n--- logcat ---\n");
+            }
+            // Capture this app process, including ReXGlue, SDL and Vulkan-driver messages.
+            debugLogcat = new ProcessBuilder("/system/bin/logcat", "-v", "threadtime",
+                    "--pid=" + android.os.Process.myPid())
+                    .redirectErrorStream(true)
+                    .redirectOutput(ProcessBuilder.Redirect.appendTo(debugLog))
+                    .start();
+        } catch (Exception e) {
+            debugLogcat = null;
+            Toast.makeText(this, "Debug log capture could not start: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void stopDebugLogcat() {
+        if (debugLogcat != null) {
+            debugLogcat.destroy();
+            try { debugLogcat.waitFor(500, java.util.concurrent.TimeUnit.MILLISECONDS); }
+            catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+            if (debugLogcat.isAlive()) debugLogcat.destroyForcibly();
+            debugLogcat = null;
+        }
+    }
+
     private static String tail(File f, int maxChars) {
         if (f == null || !f.isFile()) return "";
         try (java.io.RandomAccessFile raf = new java.io.RandomAccessFile(f, "r")) {
@@ -158,9 +208,13 @@ public class SetupActivity extends Activity {
     private void showCrashReportIfAny() {
         File c = crashFile();
         if (!c.isFile()) return;
-        String report = tail(c, 6000);
-        String log = tail(gameLog(), 3000);
-        String text = report + "\n--- last log lines ---\n" + log;
+        String report = tail(c, 12000);
+        String log = tail(gameLog(), 24000);
+        File debug = latestDebugLog();
+        String debugText = debug == null ? "(no Android debug log captured)" : tail(debug, 24000);
+        String text = deviceInfo() + "\n--- native crash report ---\n" + report
+                + "\n--- ReXGlue runtime log (tail) ---\n" + log
+                + "\n--- Android logcat (tail) ---\n" + debugText;
         TextView tv = new TextView(this);
         tv.setText(text);
         tv.setTextSize(11);
@@ -181,14 +235,18 @@ public class SetupActivity extends Activity {
     }
 
     private void showLogsDialog() {
-        String prev = tail(new File(logsDir(), "crash.prev.txt"), 4000);
-        String cur = tail(crashFile(), 4000);
-        String log = tail(gameLog(), 6000);
+        String prev = tail(new File(logsDir(), "crash.prev.txt"), 12000);
+        String cur = tail(crashFile(), 12000);
+        String log = tail(gameLog(), 24000);
         String prof = tail(new File(logsDir(), "profile.txt"), 5000);
-        String text = (cur.isEmpty() ? prev : cur);
-        if (!text.isEmpty()) text = "--- last crash ---\n" + text + "\n";
+        File debug = latestDebugLog();
+        String debugText = debug == null ? "(no Android debug log captured)" : tail(debug, 24000);
+        String text = deviceInfo() + "\n";
+        String crash = cur.isEmpty() ? prev : cur;
+        if (!crash.isEmpty()) text += "--- last crash ---\n" + crash + "\n";
         if (!prof.isEmpty()) text += "--- profile (where CPU time goes) ---\n" + prof + "\n";
         text += "--- " + BuildConfig.PROJECT + ".log (tail) ---\n" + (log.isEmpty() ? "(no log yet)" : log);
+        text += "\n--- Android logcat (tail) ---\n" + debugText;
         final String all = text;
         TextView tv = new TextView(this);
         tv.setText(all);
@@ -241,6 +299,7 @@ public class SetupActivity extends Activity {
     private void refresh() {
         boolean ready = GameFiles.hasValidGameRoot(this);
         playBtn.setVisibility(ready ? View.VISIBLE : View.GONE);
+        debugPlayBtn.setVisibility(ready ? View.VISIBLE : View.GONE);
         gfxBtn.setVisibility(View.VISIBLE);
         if (!busy) {
             status.setText(ready ? getString(R.string.status_ready, GameFiles.configuredGameRoot(this))
@@ -264,6 +323,22 @@ public class SetupActivity extends Activity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        if (gameLaunched) {
+            gameLaunched = false;
+            stopDebugLogcat();
+            showCrashReportIfAny();
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        stopDebugLogcat();
+        super.onDestroy();
+    }
+
+    @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
         if (res != RESULT_OK || data == null || data.getData() == null) return;
@@ -280,6 +355,7 @@ public class SetupActivity extends Activity {
         driverBtn.setEnabled(!b);
         resetBtn.setEnabled(!b);
         playBtn.setEnabled(!b);
+        debugPlayBtn.setEnabled(!b);
         progress.setVisibility(b ? View.VISIBLE : View.GONE);
         progress.setIndeterminate(true);
     }
@@ -694,8 +770,17 @@ public class SetupActivity extends Activity {
         parent.addView(t);
     }
 
-    private void launchGame() {
-        try { new GraphicsSettings(this).write(this); } catch (Exception ignored) { }
+    private void launchGame(boolean debugLogging) {
+        try {
+            GraphicsSettings settings = new GraphicsSettings(this);
+            settings.setDebugLogging(debugLogging);
+            settings.write(this);
+        } catch (Exception e) {
+            Toast.makeText(this, "Could not write game settings: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (debugLogging) startDebugLogcat();
+        gameLaunched = true;
         startActivity(new Intent(this, MainActivity.class));
     }
 }

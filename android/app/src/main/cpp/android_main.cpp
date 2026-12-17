@@ -220,10 +220,19 @@ void CrashHandler(int sig, siginfo_t* info, void* uctx) {
         CrashAddr(fd, static_cast<uintptr_t>(uc->uc_mcontext.regs[30]));
         CrashWrite(fd, "\nsp: 0x");
         CrashHex(fd, uc->uc_mcontext.sp);
-        CrashWrite(fd, "\nx0-x7:");
-        for (int i = 0; i < 8; ++i) { CrashWrite(fd, " 0x"); CrashHex(fd, uc->uc_mcontext.regs[i]); }
-        CrashWrite(fd, "\nx19-x21:");
-        for (int i = 19; i < 22; ++i) { CrashWrite(fd, " 0x"); CrashHex(fd, uc->uc_mcontext.regs[i]); }
+        CrashWrite(fd, "\nthread id: ");
+        CrashHex(fd, static_cast<uint64_t>(syscall(SYS_gettid)));
+        CrashWrite(fd, "\nfault code: ");
+        CrashHex(fd, static_cast<uint64_t>(info ? info->si_code : 0));
+        CrashWrite(fd, "\npstate: 0x");
+        CrashHex(fd, uc->uc_mcontext.pstate);
+        CrashWrite(fd, "\nall AArch64 registers (x0-x30):");
+        for (int i = 0; i < 31; ++i) {
+          CrashWrite(fd, "\nx");
+          CrashHex(fd, static_cast<uint64_t>(i));
+          CrashWrite(fd, "=0x");
+          CrashHex(fd, uc->uc_mcontext.regs[i]);
+        }
       }
       CrashWrite(fd, "\nbacktrace (pc  module+offset  symbol+offset; sub_XXXXXXXX = guest function):\n");
       CrashTrace t{fd, 0};

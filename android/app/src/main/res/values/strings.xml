@@ -10,6 +10,7 @@
     <string name="status_copied">Copied %1$d file(s)… %2$s</string>
     <string name="status_done">Game installed</string>
     <string name="play">▶  Play</string>
+    <string name="play_debug">▶  Play (Debug Log — capture diagnostics)</string>
     <string name="pick_iso">Choose ISO / XBLA package / default.xex</string>
     <string name="pick_folder">Choose folder (extracted game or Games on Demand)</string>
     <string name="graphics">Graphics &amp; performance</string>
