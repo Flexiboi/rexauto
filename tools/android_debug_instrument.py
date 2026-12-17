@@ -16,6 +16,18 @@ if not root.is_dir():
     raise SystemExit(f"generated source directory not found: {root}")
 
 probes = {
+    # This helper is used by many guest routines. A low guest pointer is never
+    # a valid Xbox 360 allocation (the guest image/heap live in high address
+    # space); log only this exceptional case, even during a normal Play launch.
+    # Do not return early: preserving the original guest operation avoids
+    # masking the memory-corruption bug we are trying to identify.
+    "sub_825F7080": [
+        ("REX_FUNC_PROLOGUE();", """REX_FUNC_PROLOGUE();
+\tif (ctx.r3.u32 < 0x10000u || ctx.r4.u32 < 0x10000u) {
+\t\tREXLOG_ERROR("[REXTRACE] invalid low guest pointer in sub_825F7080 dst={:08X} src={:08X} bytes={:08X} lr={:08X}",
+\t\t             ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, static_cast<uint32_t>(ctx.lr));
+\t}"""),
+    ],
     "sub_8261CC50": [
         ("REX_FUNC_PROLOGUE();", """REX_FUNC_PROLOGUE();
 \tif (const char* debug = std::getenv("REX_ANDROID_DEBUG"); debug && debug[0] == '1') {
