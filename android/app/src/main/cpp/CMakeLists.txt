@@ -83,6 +83,7 @@ target_precompile_headers(recomp PRIVATE "${REX_GEN_DIR}/${REX_APP_NAME}_pch.h")
 # The generated PPC->C++ is enormous (hundreds of MB of source): strip debug
 # info entirely, keep -O3. (No -fno-exceptions: REX_UNIMPLEMENTED in the
 # generated PCH throws.) No RTTI: nothing in it uses dynamic_cast/typeid.
+target_compile_definitions(recomp PRIVATE REXAUTO_GUEST_TRACE=1)
 target_compile_options(recomp PRIVATE
     -g0 -O3
     -fno-rtti
