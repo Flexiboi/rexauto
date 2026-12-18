@@ -586,8 +586,8 @@ int RunAndroidApp() {
   // it after user settings so an advanced extra= entry cannot shadow or clear
   // the required game root. Use the same authoritative path for Play and Debug.
   if (!game_root.empty() && std::filesystem::is_directory(game_root, ec)) {
-    args.emplace_back(fmt::format("--game_data_root={}", game_root));
-    ALOGI("startup argument: --game_data_root=%s", game_root.c_str());
+    args.emplace_back(fmt::format("--title.game_root={}", game_root));
+    ALOGI("startup argument: --title.game_root=%s", game_root.c_str());
   }
 
   std::vector<char*> argv_ptrs;
