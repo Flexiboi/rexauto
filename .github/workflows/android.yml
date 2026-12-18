@@ -43,14 +43,14 @@ on:
         default: false
         type: boolean
       runheal:
-        description: "Also run the Windows run-heal loop first (slower, more functions cured)"
+        description: "Run the Windows run-heal loop before building the Android APK"
         required: false
-        default: false
+        default: true
         type: boolean
       heal_iters:
-        description: "Max run-heal iterations (if enabled)"
+        description: "Max Windows run-heal iterations"
         required: false
-        default: "4"
+        default: "6"
         type: string
 
 run-name: "Android: ${{ inputs.name }}"
