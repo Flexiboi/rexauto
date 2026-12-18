@@ -62,6 +62,7 @@
 #include <rex/thread.h>
 #include <rex/ui/windowed_app.h>
 #include <rex/ui/windowed_app_context_sdl.h>
+#include <rex/ppc/context.h>
 
 #if REX_PLATFORM_ANDROID
 
@@ -69,7 +70,17 @@
 #error "REX_APP_NAME must be defined by the build (the rexglue project name)"
 #endif
 
+extern "C" {
+std::atomic<uint32_t> g_rexauto_guest_trace_generation{0};
+}
+
 namespace {
+
+int g_guest_trace_fd = -1;
+std::mutex g_guest_trace_mutex;
+bool g_guest_trace_ring_mode = false;
+bool g_guest_trace_all = false;
+std::vector<std::string> g_guest_trace_filter;
 
 constexpr char kAppIdentifier[] = REX_APP_NAME;
 constexpr char kConfigFileName[] = "game_root.txt";
@@ -283,6 +294,51 @@ void InstallCrashReporter(const std::string& log_dir) {
 // function, librexruntime/librexgpu = runtime). Costs well under 1% CPU.
 // Opt in with settings.txt `env.REX_PROFILE=1`; disabled by default so the
 // sampling thread and SIGPROF interrupts do not steal time from the game.
+void StartGuestTrace(const std::string& log_dir) {
+  const char* mode = std::getenv("REX_GUEST_TRACE");
+  if (!mode || mode[0] == '\0' || mode[0] == '0') return;
+
+  g_guest_trace_ring_mode = std::strcmp(mode, "ring") == 0;
+  const char* filter = std::getenv("REX_GUEST_TRACE_FILTER");
+  // The default ring filter targets the functions in the supplied FIFA 17
+  // crash report. Override with a comma-separated list or "all".
+  const std::string filter_text =
+      filter && filter[0] ? filter : "825F7080,82FED910,82E67B90";
+  g_guest_trace_all = filter_text == "all";
+  if (g_guest_trace_ring_mode && !g_guest_trace_all) {
+    size_t start = 0;
+    while (start < filter_text.size()) {
+      size_t end = filter_text.find(',', start);
+      if (end == std::string::npos) end = filter_text.size();
+      if (end > start) g_guest_trace_filter.emplace_back(filter_text.substr(start, end - start));
+      start = end + 1;
+    }
+  }
+
+  const std::string path = log_dir + "/guest_trace.txt";
+  g_guest_trace_fd = open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_APPEND | O_CLOEXEC, 0644);
+  if (g_guest_trace_fd < 0) {
+    ALOGE("guest trace could not open %s", path.c_str());
+    return;
+  }
+  const char* selected_mode = g_guest_trace_ring_mode ? "ring" : "first";
+  const std::string header = fmt::format(
+      "rexauto guest trace mode={} filter={}\n", selected_mode, filter_text);
+  (void)write(g_guest_trace_fd, header.data(), header.size());
+  g_rexauto_guest_trace_generation.store(g_guest_trace_ring_mode ? 2u : 1u,
+                                         std::memory_order_release);
+  ALOGI("guest trace enabled: %s", path.c_str());
+}
+
+bool GuestTraceMatches(const char* function) {
+  if (!g_guest_trace_ring_mode || g_guest_trace_all) return true;
+  if (!function) return false;
+  for (const auto& token : g_guest_trace_filter) {
+    if (function && std::strstr(function, token.c_str())) return true;
+  }
+  return false;
+}
+
 namespace prof {
 constexpr size_t kSlots = 1 << 16;  // power of two
 struct Slot { std::atomic<uintptr_t> pc; std::atomic<uint32_t> n; };
@@ -581,6 +637,7 @@ int RunAndroidApp() {
     ALOGI("setting: %s", a.c_str());
     args.emplace_back(std::move(a));
   }
+  StartGuestTrace(log_dir);
 
   // This is an application startup argument, not a graphics setting. Append
   // it after user settings so an advanced extra= entry cannot shadow or clear
@@ -629,7 +686,24 @@ int RunAndroidApp() {
   return result;
 }
 
-}  // namespace
+ }  // namespace
+
+extern "C" void rexauto_guest_trace_entry(const char* function, const PPCContext& ctx) {
+  if (g_guest_trace_fd < 0 || !GuestTraceMatches(function)) return;
+  const std::string line = fmt::format(
+      "tid={} fn={} lr={:08X} r3={:08X} r4={:08X} r5={:08X} r6={:08X} "
+      "r7={:08X} r8={:08X} r9={:08X} r10={:08X}\n",
+      static_cast<uint64_t>(syscall(SYS_gettid)), function ? function : "?",
+      static_cast<uint32_t>(ctx.lr), ctx.r3.u32, ctx.r4.u32, ctx.r5.u32,
+      ctx.r6.u32, ctx.r7.u32, ctx.r8.u32, ctx.r9.u32, ctx.r10.u32);
+  std::lock_guard<std::mutex> lock(g_guest_trace_mutex);
+  size_t offset = 0;
+  while (offset < line.size()) {
+    const ssize_t written = write(g_guest_trace_fd, line.data() + offset, line.size() - offset);
+    if (written <= 0) break;
+    offset += static_cast<size_t>(written);
+  }
+}
 
 int main(int argc, char* argv[]) {
   (void)argc;
