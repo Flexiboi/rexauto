@@ -148,30 +148,49 @@ def inject_guest_trace(gen_dir, log=None):
         matches = list(_GUEST_FUNC_RE.finditer(c))
         if not matches:
             continue
-        init_inc = re.search(r'(?m)^#include "[^"]+_init\\.h"\\s*
-    """Apply the title's declared post-codegen patches to the generated tree.
-    Returns the number applied (0 = no config / all already applied). HARD-FAILS
-    if a declared patch's anchor is nowhere to be found."""
-    trace_count = inject_guest_trace(_gen_dir(ctx), log=log)
-    patches = _load(ctx)
-    if not patches:
-        return trace_count
-    gen = _gen_dir(ctx)
-    name = ctx.name
-    files = sorted(glob.glob(os.path.join(gen, "%s_recomp.*.cpp" % name)))
-    applied = trace_count
-    for p in patches:
-        r = _apply_one(p, files, name, log)
-        if r == "notfound":
+
+        init_inc = re.search(r'(?m)^#include "[^"]+_init\\.h"[ \\t]*$', c)
+        declarations = (
+            "\\n#if defined(REXAUTO_GUEST_TRACE)\\n"
+            "#include <atomic>\\n"
+            'extern "C" std::atomic<uint32_t> g_rexauto_guest_trace_generation;\\n'
+            'extern "C" void rexauto_guest_trace_entry(const char*, const PPCContext&);\\n'
+            "#endif\\n"
+        )
+        if not init_inc:
             raise SystemExit(
-                "[codegen-patch] %s: anchor/require not found in any %s_recomp.*.cpp "
-                "(codegen re-layout?) -- refusing to ship a silently-dropped patch"
-                % (p.get("name"), name))
-        if r != "already":
-            applied += 1
-            if log:
-                log("  codegen-patch: applied %s -> %s" % (p.get("name"), r))
-    return applied
+                "[guest-trace] %s has generated functions but no project _init.h include"
+                % os.path.basename(fp))
+        pos = init_inc.end()
+        c = c[:pos] + declarations + c[pos:]
+        matches = list(_GUEST_FUNC_RE.finditer(c))
+        hook = (
+            "\\n#if defined(REXAUTO_GUEST_TRACE)\\n"
+            "  /* REXAUTO_GUEST_TRACE_HOOK: Skate3-inspired first/ring guest trace. */\\n"
+            "  {\\n"
+            "    const uint32_t _rexauto_trace_gen = "
+            "g_rexauto_guest_trace_generation.load(std::memory_order_relaxed);\\n"
+            "    if (_rexauto_trace_gen == 2) {\\n"
+            "      rexauto_guest_trace_entry(__func__, ctx);\\n"
+            "    } else if (_rexauto_trace_gen == 1) {\\n"
+            "      static uint32_t _rexauto_trace_seen = 0;\\n"
+            "      if (_rexauto_trace_seen != _rexauto_trace_gen) {\\n"
+            "        _rexauto_trace_seen = _rexauto_trace_gen;\\n"
+            "        rexauto_guest_trace_entry(__func__, ctx);\\n"
+            "      }\\n"
+            "    }\\n"
+            "  }\\n"
+            "#endif\\n"
+        )
+        for m in reversed(matches):
+            c = c[:m.end()] + hook + c[m.end():]
+        with open(fp, "w", encoding="utf-8", newline="\\n") as f:
+            f.write(c)
+        total += len(matches)
+    if total and log:
+        log("  guest trace: instrumented %d generated guest functions "
+            "(Android compile-gated; disabled unless env.REX_GUEST_TRACE is set)" % total)
+    return total
 
 
 # --- built-in correctness fix: in-place VMX pack aliasing --------------------
@@ -305,64 +324,16 @@ def fix_vector_element_loads(gen_dir, log=None):
         log("  codegen fix: %d vector element load(s) (lvebx/lvehx/lvewx) rewritten "
             "from a full-vector load (SDK 0.8.2 lowers them as lvx)" % fixed)
     return fixed
-, c)
-        declarations = (
-            "\n#if defined(REXAUTO_GUEST_TRACE)\n"
-            "#include <atomic>\n"
-            'extern "C" std::atomic<uint32_t> g_rexauto_guest_trace_generation;\n'
-            'extern "C" void rexauto_guest_trace_entry(const char*, const PPCContext&);\n'
-            "#endif\n"
-        )
-        if init_inc:
-            pos = init_inc.end()
-            c = c[:pos] + declarations + c[pos:]
-            # The added include shifts offsets; find function definitions again.
-            matches = list(_GUEST_FUNC_RE.finditer(c))
-        else:
-            raise SystemExit(
-                "[guest-trace] %s has generated functions but no project _init.h include"
-                % os.path.basename(fp))
-        hook = (
-            "\n#if defined(REXAUTO_GUEST_TRACE)\n"
-            "  /* REXAUTO_GUEST_TRACE_HOOK: Skate3-inspired first/ring guest trace. */\n"
-            "  {\n"
-            "    const uint32_t _rexauto_trace_gen = "
-            "g_rexauto_guest_trace_generation.load(std::memory_order_relaxed);\n"
-            "    if (_rexauto_trace_gen == 2) {\n"
-            "      rexauto_guest_trace_entry(__func__, ctx);\n"
-            "    } else if (_rexauto_trace_gen == 1) {\n"
-            "      static uint32_t _rexauto_trace_seen = 0;\n"
-            "      if (_rexauto_trace_seen != _rexauto_trace_gen) {\n"
-            "        _rexauto_trace_seen = _rexauto_trace_gen;\n"
-            "        rexauto_guest_trace_entry(__func__, ctx);\n"
-            "      }\n"
-            "    }\n"
-            "  }\n"
-            "#endif\n"
-        )
-        # Insert from the end so earlier match offsets remain valid.
-        for m in reversed(matches):
-            c = c[:m.end()] + hook + c[m.end():]
-        with open(fp, "w", encoding="utf-8", newline="\n") as f:
-            f.write(c)
-        total += len(matches)
-    if total and log:
-        log("  guest trace: instrumented %d generated guest functions "
-            "(Android compile-gated; disabled unless env.REX_GUEST_TRACE is set)" % total)
-    return total
-
 
 def apply(ctx, log=None):
-    """Apply the title's declared post-codegen patches to the generated tree.
-    Returns the number applied (0 = no config / all already applied). HARD-FAILS
-    if a declared patch's anchor is nowhere to be found."""
+    """Apply opt-in guest tracing and the title's declared post-codegen patches."""
+    applied = inject_guest_trace(_gen_dir(ctx), log=log)
     patches = _load(ctx)
     if not patches:
-        return 0
+        return applied
     gen = _gen_dir(ctx)
     name = ctx.name
     files = sorted(glob.glob(os.path.join(gen, "%s_recomp.*.cpp" % name)))
-    applied = 0
     for p in patches:
         r = _apply_one(p, files, name, log)
         if r == "notfound":
