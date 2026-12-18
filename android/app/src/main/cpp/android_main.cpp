@@ -637,8 +637,6 @@ int RunAndroidApp() {
     ALOGI("setting: %s", a.c_str());
     args.emplace_back(std::move(a));
   }
-  StartGuestTrace(log_dir);
-
   // This is an application startup argument, not a graphics setting. Append
   // it after user settings so an advanced extra= entry cannot shadow or clear
   // the required game root. Use the same authoritative path for Play and Debug.
@@ -654,6 +652,8 @@ int RunAndroidApp() {
   auto remaining = rex::cvar::Init(static_cast<int>(argv_ptrs.size()), argv_ptrs.data());
   (void)remaining;
   rex::cvar::ApplyEnvironment();
+  // Apply cvar-provided env.* settings before reading REX_GUEST_TRACE.
+  StartGuestTrace(log_dir);
   rex::InitLoggingEarly();
 
   REXLOG_INFO("android_main: app={} external_dir={} game_root={}", kAppIdentifier,
@@ -692,10 +692,10 @@ extern "C" void rexauto_guest_trace_entry(const char* function, const PPCContext
   if (g_guest_trace_fd < 0 || !GuestTraceMatches(function)) return;
   const std::string line = fmt::format(
       "tid={} fn={} lr={:08X} r3={:08X} r4={:08X} r5={:08X} r6={:08X} "
-      "r7={:08X} r8={:08X} r9={:08X} r10={:08X}\n",
+      "r7={:08X} r8={:08X} r9={:08X} r10={:08X} r31={:08X}\n",
       static_cast<uint64_t>(syscall(SYS_gettid)), function ? function : "?",
       static_cast<uint32_t>(ctx.lr), ctx.r3.u32, ctx.r4.u32, ctx.r5.u32,
-      ctx.r6.u32, ctx.r7.u32, ctx.r8.u32, ctx.r9.u32, ctx.r10.u32);
+      ctx.r6.u32, ctx.r7.u32, ctx.r8.u32, ctx.r9.u32, ctx.r10.u32, ctx.r31.u32);
   std::lock_guard<std::mutex> lock(g_guest_trace_mutex);
   size_t offset = 0;
   while (offset < line.size()) {
