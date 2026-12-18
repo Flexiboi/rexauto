@@ -125,6 +125,233 @@ def _apply_one(p, files, name, log):
     return "notfound"
 
 
+_GUEST_FUNC_RE = re.compile(
+    r'(?m)^(?P<indent>[ \t]*)(?:extern "C"[ \t]+)?void[ \t]+'
+    r'(?P<name>(?:__imp__)?sub_[0-9A-Fa-f]+)[ \t]*\([^;{}]*?\)[ \t]*\{'
+)
+
+
+def inject_guest_trace(gen_dir, log=None):
+    """Add an opt-in, compile-gated entry hook to generated guest functions.
+
+    Mirrors Skate 3's first-entry / ring trace strategy without importing its
+    title-specific generated headers, address map, or allocator assumptions.
+    First mode records each guest function once. Ring mode records every call
+    to selected functions (by default the FIFA crash-path functions).
+    """
+    total = 0
+    for fp in sorted(glob.glob(os.path.join(gen_dir, "*_recomp.*.cpp"))):
+        with open(fp, "r", encoding="utf-8", errors="replace") as f:
+            c = f.read()
+        if "REXAUTO_GUEST_TRACE_HOOK" in c:
+            continue
+        matches = list(_GUEST_FUNC_RE.finditer(c))
+        if not matches:
+            continue
+        init_inc = re.search(r'(?m)^#include "[^"]+_init\\.h"\\s*
+    """Apply the title's declared post-codegen patches to the generated tree.
+    Returns the number applied (0 = no config / all already applied). HARD-FAILS
+    if a declared patch's anchor is nowhere to be found."""
+    trace_count = inject_guest_trace(_gen_dir(ctx), log=log)
+    patches = _load(ctx)
+    if not patches:
+        return trace_count
+    gen = _gen_dir(ctx)
+    name = ctx.name
+    files = sorted(glob.glob(os.path.join(gen, "%s_recomp.*.cpp" % name)))
+    applied = trace_count
+    for p in patches:
+        r = _apply_one(p, files, name, log)
+        if r == "notfound":
+            raise SystemExit(
+                "[codegen-patch] %s: anchor/require not found in any %s_recomp.*.cpp "
+                "(codegen re-layout?) -- refusing to ship a silently-dropped patch"
+                % (p.get("name"), name))
+        if r != "already":
+            applied += 1
+            if log:
+                log("  codegen-patch: applied %s -> %s" % (p.get("name"), r))
+    return applied
+
+
+# --- built-in correctness fix: in-place VMX pack aliasing --------------------
+# Not a per-title patch. ReXGlue lowers vpkuwus/vpkuhus as an element-by-element
+# loop that writes the destination's NARROW element array while still reading the
+# source's WIDE one. Both views alias the same 128-bit register, so when the
+# destination is also a source -- `vpkuwus128 v63,v61,v63` -- each write corrupts
+# the read on the next line:
+#
+#   ctx.v63.u16[7] = ctx.v61.u32[3] ...   <- writes bytes 14-15 of v63
+#   ctx.v63.u16[3] = ctx.v63.u32[3] ...   <- reads bytes 12-15 of v63
+#
+# hells-gate-recomp traced Dante's Inferno's VP6/Bink FMV corruption to exactly
+# this and fixed it in the SDK (v0.10.0, builders/vector.cpp). We are on a
+# prebuilt 0.8.2 with no source, so the same defect is repaired here in the
+# emitted C++: snapshot both source registers, then pack out of the snapshots.
+# Blocks whose destination is NOT one of the sources are left untouched, byte for
+# byte, so a title that never packs in place is unaffected.
+_PACK_HDR = re.compile(
+    r"^\t// (vpk[a-z]+)(?:128)? v(\d+),v(\d+),v(\d+)\s*$")
+_PACK_ROW = re.compile(
+    r"^\tctx\.v(\d+)\.(u\d+)\[(\d+)\] = ctx\.v(\d+)\.(u\d+)\[(\d+)\] ")
+
+
+def fix_vector_pack_inplace(gen_dir, log=None):
+    """Rewrite in-place vpk* blocks to read from snapshots. Returns sites fixed."""
+    fixed = 0
+    for fp in sorted(glob.glob(os.path.join(gen_dir, "*.cpp"))):
+        with open(fp, "r", encoding="utf-8", errors="ignore") as f:
+            lines = f.read().split("\n")
+        out, i, changed = [], 0, False
+        while i < len(lines):
+            m = _PACK_HDR.match(lines[i])
+            if not m:
+                out.append(lines[i])
+                i += 1
+                continue
+            d, a, b = m.group(2), m.group(3), m.group(4)
+            j = i + 1
+            body = []
+            while j < len(lines) and _PACK_ROW.match(lines[j]) \
+                    and _PACK_ROW.match(lines[j]).group(1) == d:
+                body.append(lines[j])
+                j += 1
+            # only an in-place block needs repair; anything else stays identical
+            if not body or (d != a and d != b):
+                out.append(lines[i])
+                i += 1
+                continue
+            out.append(lines[i])
+            out.append("\t{  // rexauto: snapshot sources -- dest aliases a source")
+            out.append("\t\tconst auto _rex_pa = ctx.v%s; const auto _rex_pb = ctx.v%s;" % (a, b))
+            for row in body:
+                # rewrite only the SOURCE reads (right of '='), never the dest write
+                lhs, _, rhs = row.partition(" = ")
+                rhs = rhs.replace("ctx.v%s." % a, "_rex_pa.").replace("ctx.v%s." % b, "_rex_pb.")
+                out.append("\t" + lhs.lstrip("\t") + " = " + rhs)
+            out.append("\t}")
+            fixed += 1
+            changed = True
+            i = j
+        if changed:
+            with open(fp, "w", encoding="utf-8", newline="\n") as f:
+                f.write("\n".join(out))
+    if fixed and log:
+        log("  codegen fix: %d in-place VMX pack site(s) rewritten to snapshot "
+            "their sources (SDK 0.8.2 aliasing bug)" % fixed)
+    return fixed
+
+
+# --- built-in correctness fix: vector element loads ------------------------
+# lvebx / lvehx / lvewx load ONE element of vD from memory and leave the other
+# elements untouched. SDK 0.8.2 lowers all three as a full 16-byte `lvx`: it
+# masks the address to 16 bytes and byte-reverses a whole vector over the
+# destination, so 15/14/12 bytes that must be preserved are clobbered and the
+# addressed element is read from the wrong offset.
+#
+# Its own STORE counterparts are already right and are the reference used here:
+#     stvewx -> ea = (...) & ~0x3;  REX_STORE_U32(ea, vD.u32[3 - ((ea & 0xF) >> 2)]);
+# so the load is simply that mirrored. hells-gate-recomp added the same three
+# builders to ReXGlue 0.10.0 with the identical index arithmetic.
+#
+# Dante's Inferno emits 96 lvewx + 4 lvehx; Gears of War Judgment emits no lvewx,
+# which is why the defect never showed there.
+_VEC_ELEM = {
+    "lvebx": ("~0x0", "u8", "15 - (ea & 0xF)", "REX_LOAD_U8"),
+    "lvehx": ("~0x1", "u16", "7 - ((ea & 0xF) >> 1)", "REX_LOAD_U16"),
+    "lvewx": ("~0x3", "u32", "3 - ((ea & 0xF) >> 2)", "REX_LOAD_U32"),
+}
+_VEC_ELEM_HDR = re.compile(r"^\t// (lveb|lveh|lvew)x(?:128)? v(\d+),")
+_VEC_ELEM_EA = re.compile(r"^\tea = (.*) & ~0xF;$")
+_VEC_ELEM_BAD = re.compile(
+    r"^\tsimde_mm_store_si128\(\(simde__m128i\*\)ctx\.v(\d+)\.u8, "
+    r"simde_mm_shuffle_epi8\(.*VectorMaskL.*\)\);$")
+
+
+def fix_vector_element_loads(gen_dir, log=None):
+    """Rewrite lvebx/lvehx/lvewx from a full-vector load to a single-element
+    load. Returns the number of sites fixed."""
+    fixed = 0
+    for fp in sorted(glob.glob(os.path.join(gen_dir, "*.cpp"))):
+        with open(fp, "r", encoding="utf-8", errors="ignore") as f:
+            lines = f.read().split("\n")
+        out, i, changed = [], 0, False
+        while i < len(lines):
+            h = _VEC_ELEM_HDR.match(lines[i])
+            if not (h and i + 2 < len(lines)):
+                out.append(lines[i])
+                i += 1
+                continue
+            ea_m = _VEC_ELEM_EA.match(lines[i + 1])
+            bad_m = _VEC_ELEM_BAD.match(lines[i + 2])
+            # only rewrite the exact full-vector lowering, and only when the
+            # clobbered register is the instruction's own destination
+            if not (ea_m and bad_m and bad_m.group(1) == h.group(2)):
+                out.append(lines[i])
+                i += 1
+                continue
+            mask, field, idx, load = _VEC_ELEM[h.group(1) + "x"]
+            out.append(lines[i])
+            out.append("\tea = %s & %s;  // rexauto: element load, was a full lvx" 
+                       % (ea_m.group(1), mask))
+            out.append("\tctx.v%s.%s[%s] = %s(ea);" % (h.group(2), field, idx, load))
+            fixed += 1
+            changed = True
+            i += 3
+        if changed:
+            with open(fp, "w", encoding="utf-8", newline="\n") as f:
+                f.write("\n".join(out))
+    if fixed and log:
+        log("  codegen fix: %d vector element load(s) (lvebx/lvehx/lvewx) rewritten "
+            "from a full-vector load (SDK 0.8.2 lowers them as lvx)" % fixed)
+    return fixed
+, c)
+        declarations = (
+            "\n#if defined(REXAUTO_GUEST_TRACE)\n"
+            "#include <atomic>\n"
+            'extern "C" std::atomic<uint32_t> g_rexauto_guest_trace_generation;\n'
+            'extern "C" void rexauto_guest_trace_entry(const char*, const PPCContext&);\n'
+            "#endif\n"
+        )
+        if init_inc:
+            pos = init_inc.end()
+            c = c[:pos] + declarations + c[pos:]
+            # The added include shifts offsets; find function definitions again.
+            matches = list(_GUEST_FUNC_RE.finditer(c))
+        else:
+            raise SystemExit(
+                "[guest-trace] %s has generated functions but no project _init.h include"
+                % os.path.basename(fp))
+        hook = (
+            "\n#if defined(REXAUTO_GUEST_TRACE)\n"
+            "  /* REXAUTO_GUEST_TRACE_HOOK: Skate3-inspired first/ring guest trace. */\n"
+            "  {\n"
+            "    const uint32_t _rexauto_trace_gen = "
+            "g_rexauto_guest_trace_generation.load(std::memory_order_relaxed);\n"
+            "    if (_rexauto_trace_gen == 2) {\n"
+            "      rexauto_guest_trace_entry(__func__, ctx);\n"
+            "    } else if (_rexauto_trace_gen == 1) {\n"
+            "      static uint32_t _rexauto_trace_seen = 0;\n"
+            "      if (_rexauto_trace_seen != _rexauto_trace_gen) {\n"
+            "        _rexauto_trace_seen = _rexauto_trace_gen;\n"
+            "        rexauto_guest_trace_entry(__func__, ctx);\n"
+            "      }\n"
+            "    }\n"
+            "  }\n"
+            "#endif\n"
+        )
+        # Insert from the end so earlier match offsets remain valid.
+        for m in reversed(matches):
+            c = c[:m.end()] + hook + c[m.end():]
+        with open(fp, "w", encoding="utf-8", newline="\n") as f:
+            f.write(c)
+        total += len(matches)
+    if total and log:
+        log("  guest trace: instrumented %d generated guest functions "
+            "(Android compile-gated; disabled unless env.REX_GUEST_TRACE is set)" % total)
+    return total
+
+
 def apply(ctx, log=None):
     """Apply the title's declared post-codegen patches to the generated tree.
     Returns the number applied (0 = no config / all already applied). HARD-FAILS
