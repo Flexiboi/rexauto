@@ -149,13 +149,13 @@ def inject_guest_trace(gen_dir, log=None):
         if not matches:
             continue
 
-        init_inc = re.search(r'(?m)^#include "[^"]+_init\\.h"[ \\t]*$', c)
+        init_inc = re.search(r'(?m)^#include "[^"]+_init\.h"[ \t]*$', c)
         declarations = (
-            "\\n#if defined(REXAUTO_GUEST_TRACE)\\n"
-            "#include <atomic>\\n"
-            'extern "C" std::atomic<uint32_t> g_rexauto_guest_trace_generation;\\n'
-            'extern "C" void rexauto_guest_trace_entry(const char*, const PPCContext&);\\n'
-            "#endif\\n"
+            "\n#if defined(REXAUTO_GUEST_TRACE)\n"
+            "#include <atomic>\n"
+            'extern "C" std::atomic<uint32_t> g_rexauto_guest_trace_generation;\n'
+            'extern "C" void rexauto_guest_trace_entry(const char*, const PPCContext&);\n'
+            "#endif\n"
         )
         if not init_inc:
             raise SystemExit(
@@ -165,33 +165,32 @@ def inject_guest_trace(gen_dir, log=None):
         c = c[:pos] + declarations + c[pos:]
         matches = list(_GUEST_FUNC_RE.finditer(c))
         hook = (
-            "\\n#if defined(REXAUTO_GUEST_TRACE)\\n"
-            "  /* REXAUTO_GUEST_TRACE_HOOK: Skate3-inspired first/ring guest trace. */\\n"
-            "  {\\n"
+            "\n#if defined(REXAUTO_GUEST_TRACE)\n"
+            "  /* REXAUTO_GUEST_TRACE_HOOK: Skate3-inspired first/ring guest trace. */\n"
+            "  {\n"
             "    const uint32_t _rexauto_trace_gen = "
-            "g_rexauto_guest_trace_generation.load(std::memory_order_relaxed);\\n"
-            "    if (_rexauto_trace_gen == 2) {\\n"
-            "      rexauto_guest_trace_entry(__func__, ctx);\\n"
-            "    } else if (_rexauto_trace_gen == 1) {\\n"
-            "      static uint32_t _rexauto_trace_seen = 0;\\n"
-            "      if (_rexauto_trace_seen != _rexauto_trace_gen) {\\n"
-            "        _rexauto_trace_seen = _rexauto_trace_gen;\\n"
-            "        rexauto_guest_trace_entry(__func__, ctx);\\n"
-            "      }\\n"
-            "    }\\n"
-            "  }\\n"
-            "#endif\\n"
+            "g_rexauto_guest_trace_generation.load(std::memory_order_relaxed);\n"
+            "    if (_rexauto_trace_gen == 2) {\n"
+            "      rexauto_guest_trace_entry(__func__, ctx);\n"
+            "    } else if (_rexauto_trace_gen == 1) {\n"
+            "      static uint32_t _rexauto_trace_seen = 0;\n"
+            "      if (_rexauto_trace_seen != _rexauto_trace_gen) {\n"
+            "        _rexauto_trace_seen = _rexauto_trace_gen;\n"
+            "        rexauto_guest_trace_entry(__func__, ctx);\n"
+            "      }\n"
+            "    }\n"
+            "  }\n"
+            "#endif\n"
         )
         for m in reversed(matches):
             c = c[:m.end()] + hook + c[m.end():]
-        with open(fp, "w", encoding="utf-8", newline="\\n") as f:
+        with open(fp, "w", encoding="utf-8", newline="\n") as f:
             f.write(c)
         total += len(matches)
     if total and log:
         log("  guest trace: instrumented %d generated guest functions "
             "(Android compile-gated; disabled unless env.REX_GUEST_TRACE is set)" % total)
     return total
-
 
 # --- built-in correctness fix: in-place VMX pack aliasing --------------------
 # Not a per-title patch. ReXGlue lowers vpkuwus/vpkuhus as an element-by-element
