@@ -15,6 +15,11 @@ project = sys.argv[2] if len(sys.argv) == 3 else ""
 if not root.is_dir():
     raise SystemExit(f"generated source directory not found: {root}")
 
+# The addresses and recovery below are specific to FIFA 17.
+if project != "fifa17_android":
+    print("[android-debug] not FIFA 17; no probes needed")
+    raise SystemExit(0)
+
 probes = {
     # This helper is used by many guest routines. A low guest pointer is never
     # a valid Xbox 360 allocation (the guest image/heap live in high address
@@ -37,6 +42,22 @@ probes = {
         ("sub_825F3810(ctx, base);", """if (ctx.r3.u32 < 0x10000u || ctx.r4.u32 < 0x10000u || ctx.r5.u32 < 0x10000u) {
 \t\tREXLOG_INFO("[REXTRACE] sub_8261CC50 insert parent={:08X} item={:08X} begin={:08X} end={:08X}",
 \t\t            ctx.r31.u32, ctx.r29.u32, ctx.r4.u32, ctx.r5.u32);
+\t}
+\t// The observed FIFA 17 crash had this vector's end pointer at 0x199.
+\t// Repair only an impossible begin/end/capacity tuple before generic insert.
+\tif (ctx.r3.u32 >= 0x10000u) {
+\t\tconst uint32_t begin = REX_LOAD_U32(ctx.r3.u32 + 0);
+\t\tconst uint32_t end = REX_LOAD_U32(ctx.r3.u32 + 4);
+\t\tconst uint32_t capacity = REX_LOAD_U32(ctx.r3.u32 + 8);
+\t\tconst bool empty = begin == 0 && end == 0 && capacity == 0;
+\t\tif (!empty && (begin < 0x10000u || end < 0x10000u || capacity < 0x10000u ||
+\t\t               begin > end || end > capacity)) {
+\t\t\tREXLOG_ERROR("[REXTRACE] repairing corrupt FIFA vector at {:08X}: begin={:08X} end={:08X} capacity={:08X} insert_begin={:08X} insert_end={:08X}",
+\t\t\t             ctx.r3.u32, begin, end, capacity, ctx.r4.u32, ctx.r5.u32);
+\t\t\tREX_STORE_U32(ctx.r3.u32 + 0, 0);
+\t\t\tREX_STORE_U32(ctx.r3.u32 + 4, 0);
+\t\t\tREX_STORE_U32(ctx.r3.u32 + 8, 0);
+\t\t}
 \t}
 \tsub_825F3810(ctx, base);"""),
     ],
