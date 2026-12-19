@@ -296,7 +296,11 @@ void InstallCrashReporter(const std::string& log_dir) {
 // sampling thread and SIGPROF interrupts do not steal time from the game.
 void StartGuestTrace(const std::string& log_dir) {
   const char* mode = std::getenv("REX_GUEST_TRACE");
-  if (!mode || mode[0] == '\0' || mode[0] == '0') return;
+  // Keep the narrowly filtered FIFA crash trace enabled by default. Previously
+  // this returned when settings.txt omitted env.REX_GUEST_TRACE, so the trace
+  // file was never created on ordinary launcher installs.
+  if (mode && (mode[0] == '\0' || mode[0] == '0')) return;
+  if (!mode) mode = "ring";
 
   g_guest_trace_ring_mode = std::strcmp(mode, "ring") == 0;
   const char* filter = std::getenv("REX_GUEST_TRACE_FILTER");
