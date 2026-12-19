@@ -30,11 +30,11 @@ probes = {
     ],
     "sub_8261CC50": [
         ("REX_FUNC_PROLOGUE();", """REX_FUNC_PROLOGUE();
-\tif (const char* debug = std::getenv("REX_ANDROID_DEBUG"); debug && debug[0] == '1') {
+\tif (ctx.r3.u32 < 0x10000u || ctx.r4.u32 < 0x10000u || ctx.r5.u32 < 0x10000u) {
 \t\tREXLOG_INFO("[REXTRACE] sub_8261CC50 entry r3(this)={:08X} r4={:08X} r5={:08X} lr={:08X}",
 \t\t            ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, static_cast<uint32_t>(ctx.lr));
 \t}"""),
-        ("sub_825F3810(ctx, base);", """if (const char* debug = std::getenv("REX_ANDROID_DEBUG"); debug && debug[0] == '1') {
+        ("sub_825F3810(ctx, base);", """if (ctx.r3.u32 < 0x10000u || ctx.r4.u32 < 0x10000u || ctx.r5.u32 < 0x10000u) {
 \t\tREXLOG_INFO("[REXTRACE] sub_8261CC50 insert parent={:08X} item={:08X} begin={:08X} end={:08X}",
 \t\t            ctx.r31.u32, ctx.r29.u32, ctx.r4.u32, ctx.r5.u32);
 \t}
@@ -42,11 +42,11 @@ probes = {
     ],
     "sub_825F3810": [
         ("REX_FUNC_PROLOGUE();", """REX_FUNC_PROLOGUE();
-\tif (const char* debug = std::getenv("REX_ANDROID_DEBUG"); debug && debug[0] == '1') {
+\tif (ctx.r3.u32 < 0x10000u || ctx.r4.u32 < 0x10000u || ctx.r5.u32 < 0x10000u) {
 \t\tREXLOG_INFO("[REXTRACE] sub_825F3810 entry vector={:08X} insert_begin={:08X} insert_end={:08X}",
 \t\t            ctx.r3.u32, ctx.r4.u32, ctx.r5.u32);
 \t}"""),
-        ("sub_82FED910(ctx, base);", """if (const char* debug = std::getenv("REX_ANDROID_DEBUG"); debug && debug[0] == '1') {
+        ("sub_82FED910(ctx, base);", """if (ctx.r3.u32 < 0x10000u || ctx.r4.u32 < 0x10000u || ctx.r5.u32 < 0x10000u) {
 \t\tREXLOG_INFO("[REXTRACE] sub_825F3810 grow vector={:08X} data={:08X} old_end={:08X} destination={:08X} source_end={:08X}",
 \t\t            ctx.r31.u32, ctx.r3.u32, ctx.r11.u32, ctx.r4.u32, ctx.r5.u32);
 \t}
@@ -54,11 +54,11 @@ probes = {
     ],
     "sub_82FED910": [
         ("REX_FUNC_PROLOGUE();", """REX_FUNC_PROLOGUE();
-\tif (const char* debug = std::getenv("REX_ANDROID_DEBUG"); debug && debug[0] == '1') {
+\tif (ctx.r3.u32 < 0x10000u || ctx.r4.u32 < 0x10000u || ctx.r5.u32 < 0x10000u) {
 \t\tREXLOG_INFO("[REXTRACE] sub_82FED910 entry container={:08X} destination={:08X} source_end={:08X} lr={:08X}",
 \t\t            ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, static_cast<uint32_t>(ctx.lr));
 \t}"""),
-        ("sub_825F7080(ctx, base);", """if (const char* debug = std::getenv("REX_ANDROID_DEBUG"); debug && debug[0] == '1') {
+        ("sub_825F7080(ctx, base);", """if (ctx.r3.u32 < 0x10000u || ctx.r4.u32 < 0x10000u || ctx.r5.u32 < 0x10000u) {
 \t\tREXLOG_INFO("[REXTRACE] sub_82FED910 copy container={:08X} destination={:08X} source_end={:08X} old_end={:08X} byte_count={:08X}",
 \t\t            ctx.r30.u32, ctx.r29.u32, ctx.r31.u32, ctx.r11.u32, ctx.r5.u32);
 \t}
