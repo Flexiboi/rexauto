@@ -3,7 +3,7 @@
 
 Probes are silent unless env.REX_ANDROID_DEBUG=1. They record inputs and vector
 pointers/lengths immediately before the failing copy without changing guest state.
-For other titles this is a no-op; the five functions are FIFA 17-specific.
+For other titles this is a no-op; the six functions are FIFA 17-specific.
 """
 from pathlib import Path
 import sys
@@ -30,6 +30,22 @@ probes = {
 		REXLOG_ERROR("[REXTRACE] invalid low guest pointer in sub_825F7080 dst={:08X} src={:08X} bytes={:08X} lr={:08X}",
 		             ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, static_cast<uint32_t>(ctx.lr));
 	}"""),
+    ],
+    // This virtual callback is re-entered recursively on the corrupt FIFA
+    // object graph. Bound recursion before the guest stack can run away.
+    "sub_8261B700": [
+        ("REX_FUNC_PROLOGUE();", """REX_FUNC_PROLOGUE();
+	static thread_local uint32_t rexauto_recursion_depth = 0;
+	if (rexauto_recursion_depth >= 32) {
+		REXLOG_ERROR("[REXTRACE] stopping recursive FIFA callback in sub_8261B700 depth={} this={:08X}",
+		             rexauto_recursion_depth, ctx.r3.u32);
+		return;
+	}
+	struct RexAutoRecursionGuard {
+		uint32_t& depth;
+		explicit RexAutoRecursionGuard(uint32_t& value) : depth(value) { ++depth; }
+		~RexAutoRecursionGuard() { --depth; }
+	} rexauto_recursion_guard{rexauto_recursion_depth};"""),
     ],
     "sub_8261CC50": [
         ("REX_FUNC_PROLOGUE();", """REX_FUNC_PROLOGUE();
