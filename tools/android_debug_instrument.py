@@ -31,8 +31,8 @@ probes = {
 		             ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, static_cast<uint32_t>(ctx.lr));
 	}"""),
     ],
-    // This virtual callback is re-entered recursively on the corrupt FIFA
-    // object graph. Bound recursion before the guest stack can run away.
+    # This virtual callback is re-entered recursively on the corrupt FIFA
+    # object graph. Bound recursion before the guest stack can run away.
     "sub_8261B700": [
         ("REX_FUNC_PROLOGUE();", """REX_FUNC_PROLOGUE();
 	static thread_local uint32_t rexauto_recursion_depth = 0;
