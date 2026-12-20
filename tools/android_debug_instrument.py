@@ -26,6 +26,9 @@ probes = {
     # space); log only this exceptional case, even during a normal Play launch.
     "sub_825F7080": [
         ("REX_FUNC_PROLOGUE();", """REX_FUNC_PROLOGUE();
+	// A zero-byte guest copy is always a no-op. The translated routine's
+	// overlap path can otherwise enter its byte loop with size == 0.
+	if (ctx.r5.u32 == 0) return;
 	if (ctx.r3.u32 < 0x10000u || ctx.r4.u32 < 0x10000u) {
 		REXLOG_ERROR("[REXTRACE] invalid low guest pointer in sub_825F7080 dst={:08X} src={:08X} bytes={:08X} lr={:08X}",
 		             ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, static_cast<uint32_t>(ctx.lr));
