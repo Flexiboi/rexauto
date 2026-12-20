@@ -641,10 +641,14 @@ int RunAndroidApp() {
     ALOGI("setting: %s", a.c_str());
     args.emplace_back(std::move(a));
   }
-  // This is an application startup argument, not a graphics setting. Append
-  // it after user settings so an advanced extra= entry cannot shadow or clear
-  // the required game root. Use the same authoritative path for Play and Debug.
+  // These are application startup arguments, not graphics settings. Append
+  // them after user settings so an advanced extra= entry cannot shadow or clear
+  // the required roots. ReXApp requires game_data_root for its content mount;
+  // title.game_root is a separate title-specific path used by the recompiled game.
+  // Both must point at the validated folder containing default.xex.
   if (!game_root.empty() && std::filesystem::is_directory(game_root, ec)) {
+    args.emplace_back(fmt::format("--game_data_root={}", game_root));
+    ALOGI("startup argument: --game_data_root=%s", game_root.c_str());
     args.emplace_back(fmt::format("--title.game_root={}", game_root));
     ALOGI("startup argument: --title.game_root=%s", game_root.c_str());
   }
